@@ -119,11 +119,12 @@ $body = ($lines[0..([Math]::Max(0, $lines.Length - 2))] -join "`n").Trim()
 
 Write-Host "服务端  : HTTP $status $body"
 
+# 服务端按 md5 去重：同 md5 + 同文件名回 400「文件已存在」，按已发布处理
+if ($body -match '文件已存在') {
+    Write-Warning "服务端判定为重复文件（同 md5 + 同文件名），按已发布处理：$body"
+    exit 0
+}
 if ($status -eq '200') {
-    if ($body -match '文件已存在') {
-        Write-Warning "服务端判定为重复文件（同 md5 + 同文件名），按已发布处理：$body"
-        exit 0
-    }
     Write-Host '上传成功'
     exit 0
 }

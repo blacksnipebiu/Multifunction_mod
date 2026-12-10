@@ -140,11 +140,12 @@ jobs:
           code=${body##*$'\n'}
           text=${body%$'\n'*}
           echo "HTTP $code $text"
+          # 服务端按 md5 去重：同 md5 + 同文件名回 400「文件已存在」，按已发布处理
+          case "$text" in
+            *文件已存在*) echo "::warning::服务端已有相同内容的文件，按已发布处理"; exit 0 ;;
+          esac
           if [ "$code" != "200" ]; then
             echo "::error::DysonTools 上传失败（HTTP $code）：$text"
             exit 1
           fi
-          case "$text" in
-            *文件已存在*) echo "::warning::服务端已有相同内容的文件，按已发布处理" ;;
-            *) echo "已上传到 DysonTools 模组站" ;;
-          esac
+          echo "已上传到 DysonTools 模组站"
