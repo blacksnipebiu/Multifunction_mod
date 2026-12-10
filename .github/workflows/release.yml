@@ -1,4 +1,4 @@
-name: 发布到 Thunderstore
+name: 发布（Thunderstore + DysonTools）
 
 # 这里只做「上传」，编译留在本机（Actions 拿不到游戏自带的 Assembly-CSharp.dll / UnityEngine.dll，编译不了）。
 # 本机流程：改版本号 → MSBuild 打包 Multifunction_mod-<版本>.zip → 创建 GitHub Release 并附上 zip。

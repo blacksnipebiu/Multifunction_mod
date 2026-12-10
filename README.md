@@ -84,7 +84,9 @@
   从该 Release 下载 `Multifunction_mod-<版本号>.zip` → 校验包内版本号 → 上传 **Thunderstore**（`blacksnipebiu/Multfuntion_mod`，社区 `dyson-sphere-program`）
 - 前置条件：仓库 Secrets 里配置 `THUNDERSTORE`（thunderstore.io 团队的 API token）；上传 job 跑在 GitHub 托管 `ubuntu-latest`，不需要自托管 runner
 - 可选：同时传到**自建 DysonTools 模组站**（`POST {站点根}/File/AdminUploadFile`，`X-Admin-Token`，`type=Mod`，`modInfo` 取自包内 manifest）
-  - 工作流里是 Thunderstore 之后的最后一步，配置仓库 Variables `DYSONTOOLS_URL`（例 `http://43.143.73.172:27105`，不带 PathBase）与 Secret `MY_DYSONWEB` 后才执行，没配就跳过
+  - 工作流里是 Thunderstore 之后的最后一步，配置仓库 Variables `DYSONTOOLS_URL` 与 Secret `MY_DYSONWEB` 后才执行，没配就跳过
+  - 当前部署 `http://43.143.73.172:27105`（**没有 PathBase**，写成 `.../dyson` 会落到 SPA 兜底返回 405）
+  - 补传/验证：Actions 页面 Run workflow 勾选 `dysontools_only`（跳过 Thunderstore，只把对应 Release 的包传到模组站）
   - 站点不在公网（GitHub runner 连不上）时不要配 `DYSONTOOLS_URL`，改在本机发布时用：
     `./scripts/publish-dysontools.ps1 -Version <版本号>`（地址/凭据读环境变量 `DYSONTOOLS_URL`、`MY_DYSONWEB`，`-DryRun` 只打印不发送）
 
