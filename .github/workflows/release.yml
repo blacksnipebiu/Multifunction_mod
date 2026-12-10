@@ -17,6 +17,10 @@ on:
         description: "要发布的版本号（对应标签 v<版本>）；留空则读 Meta/manifest.json"
         required: false
         default: ""
+      dysontools_only:
+        description: "只上传到自建 DysonTools 模组站（跳过 Thunderstore，用于补传/验证）"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -79,6 +83,7 @@ jobs:
           PY
 
       - name: 上传到 Thunderstore
+        if: github.event_name == 'release' || !inputs.dysontools_only
         uses: GreenTF/upload-thunderstore-package@v4.3
         with:
           namespace: blacksnipebiu
@@ -98,7 +103,7 @@ jobs:
         if: vars.DYSONTOOLS_URL != ''
         env:
           DYSONTOOLS_URL: ${{ vars.DYSONTOOLS_URL }}
-          DYSONTOOLS_TOKEN: ${{ secrets.DYSONTOOLS_TOKEN }}
+          MY_DYSONWEB: ${{ secrets.MY_DYSONWEB }}
           V: ${{ steps.v.outputs.version }}
         shell: bash
         run: |
@@ -111,7 +116,7 @@ jobs:
                     sys.stdout, ensure_ascii=False)
           PY
           body=$(curl -sS -w '\n%{http_code}' -X POST "${DYSONTOOLS_URL%/}/File/AdminUploadFile" \
-                   -H "X-Admin-Token: ${DYSONTOOLS_TOKEN}" \
+                   -H "X-Admin-Token: ${MY_DYSONWEB}" \
                    -F "file=@$zip" -F 'type=Mod' -F 'modInfo=<modinfo.json' --max-time 300)
           code=${body##*$'\n'}
           text=${body%$'\n'*}
