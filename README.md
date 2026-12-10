@@ -76,15 +76,13 @@
 ### 发布
 
 - 版本号三处必须一致：`Meta/ModInfo.cs` 的 `VERSION`、`Meta/manifest.json` 的 `version_number`、`Meta/README.md` 的标题与更新日志
-- 推一个 `v<版本号>` 标签即可触发 `.github/workflows/release.yml`：
-  1. 校验版本号（标签、ModInfo、manifest 必须一致）→ Release 编译 → 打包 `Multifunction_mod-<版本号>.zip`（`manifest.json` + `README.md` + `icon.png` + dll）
-  2. 上传 **Thunderstore**（`blacksnipebiu/Multfuntion_mod`，社区 `dyson-sphere-program`，token 取仓库 Secret `THUNDERSTORE`）
-  3. 创建/更新同名 GitHub Release
-  - 例：`git tag v4.0.10 && git push origin v4.0.10`
-- 前置条件（一次性）：
-  - 构建 job 跑在**自托管 Windows runner** 上（构建依赖游戏 DLL，GitHub 托管 runner 上没有）：仓库 `Settings → Actions → Runners` 注册本机 runner；游戏不在默认路径时设置仓库变量 `DSP_GAME_DIR`
-  - 上传 job 跑在 GitHub 托管 `ubuntu-latest`（Docker action 只能在 Linux 跑），需要仓库 Secret `THUNDERSTORE`（thunderstore.io 团队 API token）
-- 也可以在 Actions 页面手动 `Run workflow`，只编译打包、产物从 workflow artifact 下载，不上传 Thunderstore
+- 本机编译打包（Actions 里不编译：它拿不到游戏自带的 `Assembly-CSharp.dll` / `UnityEngine.dll`）：
+  `MSBuild Multifunction_mod.sln -t:Rebuild -p:Configuration=Release -p:SkipGameDeploy=true`
+  产物 `Multifunction_mod/bin/Release/Multifunction_mod.dll`，与 `Meta/` 下的 `manifest.json`、`README.md`、`icon.png` 一起压成 `Multifunction_mod-<版本号>.zip`
+- 建 Release：`gh release create v<版本号> Multifunction_mod-<版本号>.zip --title <版本号> --notes-file <说明>`
+- `.github/workflows/release.yml` 在 **Release 发布时自动触发**（也可在 Actions 页面手动 Run workflow 指定版本号）：
+  从该 Release 下载 `Multifunction_mod-<版本号>.zip` → 校验包内版本号 → 上传 **Thunderstore**（`blacksnipebiu/Multfuntion_mod`，社区 `dyson-sphere-program`）
+- 前置条件：仓库 Secrets 里配置 `THUNDERSTORE`（thunderstore.io 团队的 API token）；上传 job 跑在 GitHub 托管 `ubuntu-latest`，不需要自托管 runner
 
 ## 本地化
 
