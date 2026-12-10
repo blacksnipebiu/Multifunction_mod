@@ -100,12 +100,15 @@ jobs:
               sys.exit(f"包内版本 {got} 与要发布的 {want} 不一致")
           modinfo = {k: data.get(k, "") for k in ("name", "version_number", "website_url")}
           json.dump(modinfo, open("modinfo.json", "w", encoding="utf-8"), ensure_ascii=False)
+          # GITHUB_OUTPUT 是逐行格式，多行值（description 里常带换行）压成单行
+          def one_line(v):
+              return " ".join(str(v or "").split())
           with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
               f.write(f"zip={path}\n")
-              f.write(f"name={data.get('name', '')}\n")
+              f.write(f"name={one_line(data.get('name'))}\n")
               f.write(f"version={got}\n")
-              f.write(f"website={data.get('website_url', '')}\n")
-              f.write(f"description={data.get('description', '')}\n")
+              f.write(f"website={one_line(data.get('website_url'))}\n")
+              f.write(f"description={one_line(data.get('description'))}\n")
           PY
 
       - name: 检查上传凭据
