@@ -1,0 +1,114 @@
+name: 构建并发布
+
+# 触发方式：
+#   1. push 一个 v* 标签（例如 v4.0.9）→ 编译 + 打包 + 创建/更新同名 GitHub Release
+#   2. Actions 页面手动 Run workflow → 只编译 + 打包，产物作为 workflow artifact 下载（不碰 Release）
+#
+# 一次性准备：仓库 Settings → Actions → Runners 新增一台 Windows 自托管 runner，装在这台
+# 装有游戏和 Visual Studio 的机器上（构建需要游戏自带的 Assembly-CSharp.dll / UnityEngine.dll）。
+# 游戏不在默认路径时，在仓库 Variables 里设置 DSP_GAME_DIR。
+
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-and-release:
+    runs-on: [self-hosted, Windows]
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: 校验版本号一致性
+        shell: powershell
+        run: |
+          $modInfo = Get-Content 'Multifunction_mod/Meta/ModInfo.cs' -Raw
+          $version = [regex]::Match($modInfo, 'VERSION\s*=\s*"([^"]+)"').Groups[1].Value
+          if (-not $version) { throw '无法从 ModInfo.cs 解析 VERSION' }
+          $manifest = (Get-Content 'Multifunction_mod/Meta/manifest.json' -Raw | ConvertFrom-Json).version_number
+          Write-Host "ModInfo.VERSION=$version  manifest.json=$manifest  ref=$env:GITHUB_REF_NAME"
+          if ($version -ne $manifest) {
+            throw "ModInfo.VERSION($version) 与 manifest.json($manifest) 不一致"
+          }
+          if ($env:GITHUB_REF_TYPE -eq 'tag' -and $env:GITHUB_REF_NAME -ne "v$version") {
+            throw "标签 $($env:GITHUB_REF_NAME) 与版本号 v$version 不一致"
+          }
+          "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: 查找 MSBuild
+        shell: powershell
+        run: |
+          $vswhere = "${env:ProgramFiles(x86)}\Microsoft Visual Studio\Installer\vswhere.exe"
+          if (-not (Test-Path $vswhere)) { throw "未找到 vswhere：$vswhere（需要安装 Visual Studio 或 Build Tools）" }
+          $msbuild = & $vswhere -latest -requires Microsoft.Component.MSBuild -find 'MSBuild\**\Bin\MSBuild.exe' |
+            Select-Object -First 1
+          if (-not $msbuild) { throw '未找到 MSBuild.exe' }
+          Write-Host "MSBuild=$msbuild"
+          "MSBUILD=$msbuild" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+
+      - name: 编译
+        shell: powershell
+        env:
+          DSP_GAME_DIR: ${{ vars.DSP_GAME_DIR }}
+        run: |
+          $dsp = $env:DSP_GAME_DIR
+          if (-not $dsp) { $dsp = 'E:\Game\Steam\steamapps\common\Dyson Sphere Program' }
+          if (-not (Test-Path (Join-Path $dsp 'DSPGAME_Data\Managed\Assembly-CSharp.dll'))) {
+            throw "游戏目录无效：$dsp（请设置仓库变量 DSP_GAME_DIR）"
+          }
+          # SkipGameDeploy：不走 csproj 里“结束游戏 + 拷贝到 plugins + 启动 Steam”的构建后事件
+          & $env:MSBUILD 'Multifunction_mod.sln' -t:Rebuild -p:Configuration=Release `
+            -p:SkipGameDeploy=true "-p:DSPGameDir=$dsp" -v:m -nologo
+          if ($LASTEXITCODE -ne 0) { throw "编译失败，exit code $LASTEXITCODE" }
+
+      - name: 打包
+        shell: powershell
+        run: |
+          $stage = Join-Path $env:RUNNER_TEMP 'package'
+          if (Test-Path $stage) { Remove-Item $stage -Recurse -Force }
+          New-Item -ItemType Directory -Path $stage | Out-Null
+          Copy-Item 'Multifunction_mod/Meta/manifest.json', 'Multifunction_mod/Meta/README.md', `
+            'Multifunction_mod/Meta/icon.png' $stage
+          Copy-Item 'Multifunction_mod/bin/Release/Multifunction_mod.dll' $stage
+
+          $zip = "Multifunction_mod-$env:VERSION.zip"
+          Compress-Archive -Path (Join-Path $stage '*') -DestinationPath $zip -Force
+          Get-ChildItem $zip | Format-Table Name, Length
+
+          # Release 说明：取 Meta/README.md 更新日志里当前版本那一行
+          $line = (Select-String -Path 'Multifunction_mod/Meta/README.md' -Pattern "^·$([regex]::Escape($env:VERSION)) " |
+            Select-Object -First 1).Line
+          if (-not $line) { $line = "·$env:VERSION 详细改动见 README 更新日志" }
+          @(
+            "## $env:VERSION"
+            ''
+            $line
+            ''
+            '### 安装'
+            '将压缩包内容解压到 `BepInEx/plugins/Multifunction_mod/`（依赖 BepInEx 5.4.11）。'
+          ) | Set-Content -Path 'release-notes.md' -Encoding utf8
+
+      - name: 上传构建产物
+        if: github.ref_type != 'tag'
+        uses: actions/upload-artifact@v4
+        with:
+          name: Multifunction_mod-${{ env.VERSION }}
+          path: Multifunction_mod-${{ env.VERSION }}.zip
+
+      - name: 创建或更新 GitHub Release
+        if: github.ref_type == 'tag'
+        uses: softprops/action-gh-release@v2
+        with:
+          name: ${{ env.VERSION }}
+          body_path: release-notes.md
+          files: Multifunction_mod-${{ env.VERSION }}.zip
+          fail_on_unmatched_files: true

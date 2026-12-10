@@ -10,6 +10,10 @@
     <RootNamespace>Multifunction_mod</RootNamespace>
     <AssemblyName>Multifunction_mod</AssemblyName>
     <TargetFrameworkVersion>v4.7.2</TargetFrameworkVersion>
+    <!-- 游戏本体路径：CI 可用 -p:DSPGameDir=... 覆盖，默认本机 Steam 安装位置 -->
+    <DSPGameDir Condition="'$(DSPGameDir)' == ''">E:\Game\Steam\steamapps\common\Dyson Sphere Program</DSPGameDir>
+    <!-- 构建后“结束游戏 + 拷贝到 plugins + 启动游戏”只在本地构建时执行，CI 传 -p:SkipGameDeploy=true -->
+    <SkipGameDeploy Condition="'$(SkipGameDeploy)' == ''">false</SkipGameDeploy>
     <LangVersion>10.0</LangVersion>
     <FileAlignment>512</FileAlignment>
     <Deterministic>true</Deterministic>
@@ -33,13 +37,13 @@
   </PropertyGroup>
   <ItemGroup>
     <Reference Include="0Harmony">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\core\0Harmony.dll</HintPath>
+      <HintPath>$(DSPGameDir)\BepInEx\core\0Harmony.dll</HintPath>
     </Reference>
     <Reference Include="Assembly-CSharp">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\Assembly-CSharp.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\Assembly-CSharp.dll</HintPath>
     </Reference>
     <Reference Include="BepInEx">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\core\BepInEx.dll</HintPath>
+      <HintPath>$(DSPGameDir)\BepInEx\core\BepInEx.dll</HintPath>
     </Reference>
     <Reference Include="System" />
     <Reference Include="System.Core" />
@@ -51,40 +55,40 @@
     <Reference Include="System.Net.Http" />
     <Reference Include="System.Xml" />
     <Reference Include="UnityEngine">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.AssetBundleModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.AssetBundleModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.CoreModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.CoreModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.ImageConversionModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.ImageConversionModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.IMGUIModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.IMGUIModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.InputLegacyModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.InputLegacyModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.InputModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.InputModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.InputModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.PhysicsModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.PhysicsModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.TextCoreModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.TextCoreModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.TextCoreModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.TextRenderingModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.TextRenderingModule.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.UI">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.UI.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.UI.dll</HintPath>
     </Reference>
     <Reference Include="UnityEngine.UIModule">
-      <HintPath>E:\Game\Steam\steamapps\common\Dyson Sphere Program\DSPGAME_Data\Managed\UnityEngine.UIModule.dll</HintPath>
+      <HintPath>$(DSPGameDir)\DSPGAME_Data\Managed\UnityEngine.UIModule.dll</HintPath>
     </Reference>
   </ItemGroup>
   <ItemGroup>
@@ -177,14 +181,14 @@
     <None Include="Meta\icon.png" />
   </ItemGroup>
   <Import Project="$(MSBuildToolsPath)\Microsoft.CSharp.targets" />
-  <PropertyGroup>
+  <PropertyGroup Condition="'$(SkipGameDeploy)' != 'true'">
     <PostBuildEvent>taskkill /f /im DSPGAME.exe
-mkdir "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)"
-del /q "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)\$(TargetFileName)"
-copy "$(TargetPath)" "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)\$(TargetFileName)"
-copy /y "$(ProjectDir)Meta\README.md" "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)\README.md"
-copy /y "$(ProjectDir)Meta\manifest.json" "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)\manifest.json"
-copy /y "$(ProjectDir)Meta\icon.png" "E:\Game\Steam\steamapps\common\Dyson Sphere Program\BepInEx\plugins\$(ProjectName)\icon.png"
+mkdir "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)"
+del /q "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)\$(TargetFileName)"
+copy "$(TargetPath)" "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)\$(TargetFileName)"
+copy /y "$(ProjectDir)Meta\README.md" "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)\README.md"
+copy /y "$(ProjectDir)Meta\manifest.json" "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)\manifest.json"
+copy /y "$(ProjectDir)Meta\icon.png" "$(DSPGameDir)\BepInEx\plugins\$(ProjectName)\icon.png"
 start steam://rungameid/1366540</PostBuildEvent>
   </PropertyGroup>
 </Project>

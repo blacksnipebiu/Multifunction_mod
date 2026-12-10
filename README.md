@@ -65,12 +65,21 @@
 
 ## 构建与调试
 
-- 打开 `Multifunction_mod.sln`（建议使用 Visual Studio 2022）
-- 根据你本机的游戏安装路径，调整项目引用：
-  - `Assembly-CSharp.dll`、`UnityEngine*.dll`、`BepInEx.dll`、`0Harmony.dll`
-- `Multifunction_mod.csproj` 包含构建后事件：
-  - 结束游戏进程、将生成的 `Multifunction_mod.dll` 拷贝到 `BepInEx/plugins/Multifunction_mod/`、通过 Steam 启动游戏
-  - 如你的路径不同，请在 `.csproj` 中修改对应 HintPath 与 PostBuildEvent
+- 打开 `Multifunction_mod.sln`（建议使用 Visual Studio 2022 / MSBuild 17+）
+- 项目引用的是游戏自带的 `Assembly-CSharp.dll`、`UnityEngine*.dll` 与 BepInEx 的 `BepInEx.dll`、`0Harmony.dll`
+  - 默认游戏路径为 `E:\Game\Steam\steamapps\common\Dyson Sphere Program`，路径不同时用属性覆盖，不必改工程：
+    `MSBuild Multifunction_mod.sln -t:Rebuild -p:Configuration=Release "-p:DSPGameDir=D:\SteamLibrary\steamapps\common\Dyson Sphere Program"`
+- `Multifunction_mod.csproj` 包含构建后事件（仅本地构建执行）：
+  - 结束游戏进程、将生成的 `Multifunction_mod.dll` 与 `Meta/` 下的 `manifest.json`/`README.md`/`icon.png` 拷贝到 `BepInEx/plugins/Multifunction_mod/`、通过 Steam 启动游戏
+  - 不想触发时加 `-p:SkipGameDeploy=true`（CI 就是这么做的，不会杀掉正在运行的游戏）
+
+### 发布
+
+- 版本号三处必须一致：`Meta/ModInfo.cs` 的 `VERSION`、`Meta/manifest.json` 的 `version_number`、`Meta/README.md` 的标题与更新日志
+- 推一个 `v<版本号>` 标签即可触发 `.github/workflows/release.yml`：校验版本号 → Release 编译 → 打包 `Multifunction_mod-<版本号>.zip`（`manifest.json` + `README.md` + `icon.png` + dll）→ 创建/更新同名 GitHub Release
+  - 例：`git tag v4.0.10 && git push origin v4.0.10`
+- 该工作流跑在**自托管 Windows runner** 上（构建依赖游戏 DLL，GitHub 托管 runner 上没有）：在仓库 `Settings → Actions → Runners` 注册本机 runner；游戏不在默认路径时设置仓库变量 `DSP_GAME_DIR`
+- 也可以在 Actions 页面手动 `Run workflow`，只编译打包、产物从 workflow artifact 下载，不动 Release
 
 ## 本地化
 
