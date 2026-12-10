@@ -1171,7 +1171,7 @@ namespace Multifunction_mod
             else
             {
                 BuildTool_Reform buildTool_Reform = player.controller.actionBuild.reformTool;
-                factory.PlanetReformAll(buildTool_Reform.brushType, buildTool_Reform.brushColor, buildTool_Reform.buryVeins);
+                factory.PlanetReformAll(buildTool_Reform.brushType, buildTool_Reform.brushColor, buildTool_Reform.buryVeins, buildTool_Reform.keepVeges);
             }
         }
 
