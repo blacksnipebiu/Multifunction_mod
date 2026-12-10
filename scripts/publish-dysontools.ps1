@@ -43,9 +43,18 @@ param(
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
-$manifestPath = Join-Path $root 'Multifunction_mod/Meta/manifest.json'
+$repoName = Split-Path -Leaf $root
 
-if (-not (Test-Path $manifestPath)) { throw "找不到 manifest：$manifestPath" }
+# manifest 可能在仓库根下的 Meta/，也可能在子项目目录里（<项目>/Meta/manifest.json）
+$manifestPath = @(
+    (Join-Path $root 'Meta/manifest.json')
+    (Get-ChildItem -Path $root -Filter manifest.json -Recurse -Depth 4 -File -ErrorAction SilentlyContinue |
+        Where-Object { (Split-Path -Leaf $_.DirectoryName) -eq 'Meta' } |
+        Sort-Object { $_.FullName.Length } | Select-Object -ExpandProperty FullName)
+) | Where-Object { $_ -and (Test-Path $_) } | Select-Object -First 1
+
+if (-not $manifestPath) { throw '找不到 manifest.json（Meta/manifest.json）' }
+Write-Verbose "manifest: $manifestPath"
 $manifest = Get-Content $manifestPath -Raw -Encoding UTF8 | ConvertFrom-Json
 
 if (-not $Version) { $Version = $manifest.version_number }
@@ -53,14 +62,15 @@ if (-not $Name) { $Name = $manifest.name }
 if (-not $WebsiteUrl) { $WebsiteUrl = $manifest.website_url }
 
 if (-not $Zip) {
-    $candidate = Join-Path $root "Multifunction_mod-$Version.zip"
+    $candidate = Join-Path $root "$repoName-$Version.zip"
     if (Test-Path $candidate) {
         $Zip = $candidate
     }
     else {
-        $latest = Get-ChildItem $root -Filter 'Multifunction_mod-*.zip' -File |
+        $latest = @(Get-ChildItem $root -Filter "$repoName-*.zip" -File -ErrorAction SilentlyContinue) +
+                  @(Get-ChildItem $root -Filter '*.zip' -File -ErrorAction SilentlyContinue) |
             Sort-Object LastWriteTime -Descending | Select-Object -First 1
-        if (-not $latest) { throw "找不到发布包，请用 -Zip 指定（仓库根目录下没有 Multifunction_mod-*.zip）" }
+        if (-not $latest) { throw "找不到发布包，请用 -Zip 指定" }
         $Zip = $latest.FullName
     }
 }

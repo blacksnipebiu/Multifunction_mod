@@ -108,8 +108,21 @@ jobs:
               f.write(f"description={data.get('description', '')}\n")
           PY
 
+      - name: 检查上传凭据
+        id: cfg
+        env:
+          TS: ${{ secrets.THUNDERSTORE }}
+          DT: ${{ secrets.MY_DYSONWEB }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ -n "$TS" ]; then echo "ts=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::本仓库未配置 Secret THUNDERSTORE，跳过 Thunderstore"; echo "ts=false" >> "$GITHUB_OUTPUT"; fi
+          if [ -n "$DT" ]; then echo "dt=true" >> "$GITHUB_OUTPUT"
+          else echo "::warning::本仓库未配置 Secret MY_DYSONWEB，跳过 DysonTools"; echo "dt=false" >> "$GITHUB_OUTPUT"; fi
+
       - name: 上传到 Thunderstore
-        if: github.event_name == 'release' || !inputs.dysontools_only
+        if: steps.cfg.outputs.ts == 'true' && (github.event_name == 'release' || !inputs.dysontools_only)
         uses: GreenTF/upload-thunderstore-package@v4.3
         with:
           namespace: blacksnipebiu
@@ -126,7 +139,7 @@ jobs:
       # 站点不在公网时 GitHub 托管 runner 连不上：那就别配 DYSONTOOLS_URL，
       # 改在本机发布时跑 scripts/publish-dysontools.ps1。
       - name: 上传到 DysonTools 模组站
-        if: vars.DYSONTOOLS_URL != ''
+        if: steps.cfg.outputs.dt == 'true' && vars.DYSONTOOLS_URL != ''
         env:
           DYSONTOOLS_URL: ${{ vars.DYSONTOOLS_URL }}
           MY_DYSONWEB: ${{ secrets.MY_DYSONWEB }}
