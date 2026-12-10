@@ -90,3 +90,38 @@ jobs:
           website: https://github.com/blacksnipebiu/Multifunction_mod
           token: ${{ secrets.THUNDERSTORE }}
           file: Multifunction_mod-${{ steps.v.outputs.version }}.zip
+
+      # 自建 DysonTools 模组站（POST {站点}/File/AdminUploadFile，X-Admin-Token，type=Mod）。
+      # 站点不在公网时 GitHub 托管 runner 连不上：那就别配 DYSONTOOLS_URL，
+      # 改在本机发布时跑 scripts/publish-dysontools.ps1。
+      - name: 上传到 DysonTools 模组站
+        if: vars.DYSONTOOLS_URL != ''
+        env:
+          DYSONTOOLS_URL: ${{ vars.DYSONTOOLS_URL }}
+          DYSONTOOLS_TOKEN: ${{ secrets.DYSONTOOLS_TOKEN }}
+          V: ${{ steps.v.outputs.version }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          zip="Multifunction_mod-$V.zip"
+          python3 - "$zip" <<'PY' > modinfo.json
+          import json, sys, zipfile
+          data = json.loads(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))
+          json.dump({k: data.get(k, "") for k in ("name", "version_number", "website_url")},
+                    sys.stdout, ensure_ascii=False)
+          PY
+          body=$(curl -sS -w '\n%{http_code}' -X POST "${DYSONTOOLS_URL%/}/File/AdminUploadFile" \
+                   -H "X-Admin-Token: ${DYSONTOOLS_TOKEN}" \
+                   -F "file=@$zip" -F 'type=Mod' -F 'modInfo=<modinfo.json' --max-time 300)
+          code=${body##*$'\n'}
+          text=${body%$'\n'*}
+          echo "HTTP $code $text"
+          if [ "$code" != "200" ]; then
+            echo "::error::DysonTools 上传失败（HTTP $code）：$text"
+            exit 1
+          fi
+          case "$text" in
+            *文件已存在*) echo "::warning::服务端已有相同内容的文件，按已发布处理" ;;
+            *) echo "已上传到 DysonTools 模组站" ;;
+          esac
+
