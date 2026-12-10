@@ -1,12 +1,17 @@
 name: 发布（Thunderstore + DysonTools）
 
-# 这里只做「上传」，编译留在本机（Actions 拿不到游戏自带的 Assembly-CSharp.dll / UnityEngine.dll，编译不了）。
-# 本机流程：改版本号 → MSBuild 打包 Multifunction_mod-<版本>.zip → 创建 GitHub Release 并附上 zip。
+# 只做「上传」，编译留在本机（Actions 拿不到游戏自带的 Assembly-CSharp.dll / UnityEngine.dll）。
+# 本机流程：改版本号 → 本地打包出 <Mod>-<版本>.zip → 创建 GitHub Release 并附上 zip。
 # 触发方式：
-#   1. 创建/发布 GitHub Release → 自动把该 Release 里的 Multifunction_mod-<版本>.zip 上传到 Thunderstore
-#   2. Actions 页面手动 Run workflow（可指定版本号）→ 同样从对应 Release 取包上传
+#   1. 创建/发布 GitHub Release → 自动把该 Release 里的 zip 上传 Thunderstore 和自建 DysonTools 模组站
+#   2. Actions 页面手动 Run workflow（版本号留空则取最新 Release）→ 同样从对应 Release 取包；
+#      勾选 dysontools_only 可只补传模组站、跳过 Thunderstore
 #
-# 需要的仓库 Secret：THUNDERSTORE（thunderstore.io 上 blacksnipebiu 团队的 API token）
+# 需要的仓库配置：
+#   Secret   THUNDERSTORE    thunderstore.io 上 blacksnipebiu 团队的 API token
+#   Secret   MY_DYSONWEB     DysonTools 站点的 AdminToken（X-Admin-Token）
+#   Variable DYSONTOOLS_URL  站点根地址（不带 PathBase），例 http://43.143.73.172:27105
+# 没配 DYSONTOOLS_URL 时只传 Thunderstore。
 
 on:
   release:
@@ -14,7 +19,7 @@ on:
   workflow_dispatch:
     inputs:
       version:
-        description: "要发布的版本号（对应标签 v<版本>）；留空则读 Meta/manifest.json"
+        description: "要发布的版本号（对应标签 v<版本>）；留空则取最新 Release"
         required: false
         default: ""
       dysontools_only:
@@ -26,23 +31,27 @@ permissions:
   contents: read
 
 concurrency:
-  group: thunderstore-${{ github.event.release.tag_name || inputs.version }}
+  group: publish-${{ github.event.release.tag_name || inputs.version }}
   cancel-in-progress: false
 
 jobs:
-  thunderstore:
+  publish:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
 
       - name: 解析版本号
         id: v
+        env:
+          GH_TOKEN: ${{ github.token }}
+          INPUT_VERSION: ${{ inputs.version }}
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
         shell: bash
         run: |
           set -euo pipefail
-          v="${{ github.event.release.tag_name || inputs.version }}"
+          v="${RELEASE_TAG:-$INPUT_VERSION}"
           if [ -z "$v" ]; then
-            v=$(python3 -c "import json;print(json.load(open('Multifunction_mod/Meta/manifest.json'))['version_number'])")
+            v=$(gh release view --json tagName --jq .tagName)
           fi
           v="${v#v}"
           echo "version=$v" >> "$GITHUB_OUTPUT"
@@ -55,31 +64,48 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          zip="Multifunction_mod-$V.zip"
           for i in $(seq 1 6); do
-            if gh release download "v$V" --pattern "$zip" --dir . --clobber; then
-              echo "已下载 $zip"; exit 0
+            if gh release download "v$V" --pattern "*.zip" --dir . --clobber; then
+              echo "已下载："; ls -l *.zip
+              exit 0
             fi
             echo "Release 附件还没就绪，等待 10 秒（第 $i 次）"
             sleep 10
           done
-          echo "::error::v$V 的 Release 里没有 $zip"
+          echo "::error::v$V 的 Release 里没有 zip 附件"
           exit 1
 
-      - name: 校验包内版本号
+      - name: 读取包内 manifest 并校验版本
+        id: pkg
         env:
           V: ${{ steps.v.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          python3 - "$V" <<'PY'
-          import json, sys, zipfile
-          want = sys.argv[1]
-          data = json.loads(zipfile.ZipFile(f"Multifunction_mod-{want}.zip").read("manifest.json"))
-          got = data["version_number"]
-          print(f"manifest.version_number={got}  期望={want}  name={data['name']}")
+          zip=$(ls -1 *"$V"*.zip 2>/dev/null | head -1 || true)
+          if [ -z "$zip" ]; then zip=$(ls -1 *.zip | head -1); fi
+          echo "包文件：$zip"
+          python3 - "$zip" "$V" <<'PY'
+          import json, os, sys, zipfile
+          path, want = sys.argv[1], sys.argv[2]
+          z = zipfile.ZipFile(path)
+          cands = [n for n in z.namelist() if n.lower().endswith("manifest.json")]
+          if not cands:
+              sys.exit(f"{path} 里没有 manifest.json")
+          cands.sort(key=len)  # 根目录的优先
+          data = json.loads(z.read(cands[0]).decode("utf-8-sig"))
+          got = str(data.get("version_number", ""))
+          print(f"manifest: {cands[0]}  name={data.get('name')}  version={got}")
           if got != want:
-              sys.exit(f"包内版本号 {got} 与要发布的 {want} 不一致")
+              sys.exit(f"包内版本 {got} 与要发布的 {want} 不一致")
+          modinfo = {k: data.get(k, "") for k in ("name", "version_number", "website_url")}
+          json.dump(modinfo, open("modinfo.json", "w", encoding="utf-8"), ensure_ascii=False)
+          with open(os.environ["GITHUB_OUTPUT"], "a", encoding="utf-8") as f:
+              f.write(f"zip={path}\n")
+              f.write(f"name={data.get('name', '')}\n")
+              f.write(f"version={got}\n")
+              f.write(f"website={data.get('website_url', '')}\n")
+              f.write(f"description={data.get('description', '')}\n")
           PY
 
       - name: 上传到 Thunderstore
@@ -87,14 +113,14 @@ jobs:
         uses: GreenTF/upload-thunderstore-package@v4.3
         with:
           namespace: blacksnipebiu
-          name: Multfuntion_mod
-          version: ${{ steps.v.outputs.version }}
+          name: ${{ steps.pkg.outputs.name }}
+          version: ${{ steps.pkg.outputs.version }}
           community: dyson-sphere-program
           repo: thunderstore.io
-          description: OP 面板：人物、建筑、星球、戴森球、战斗、机甲物流 一站式修改
-          website: https://github.com/blacksnipebiu/Multifunction_mod
+          description: ${{ steps.pkg.outputs.description }}
+          website: ${{ steps.pkg.outputs.website }}
           token: ${{ secrets.THUNDERSTORE }}
-          file: Multifunction_mod-${{ steps.v.outputs.version }}.zip
+          file: ${{ steps.pkg.outputs.zip }}
 
       # 自建 DysonTools 模组站（POST {站点}/File/AdminUploadFile，X-Admin-Token，type=Mod）。
       # 站点不在公网时 GitHub 托管 runner 连不上：那就别配 DYSONTOOLS_URL，
@@ -104,20 +130,13 @@ jobs:
         env:
           DYSONTOOLS_URL: ${{ vars.DYSONTOOLS_URL }}
           MY_DYSONWEB: ${{ secrets.MY_DYSONWEB }}
-          V: ${{ steps.v.outputs.version }}
         shell: bash
         run: |
           set -euo pipefail
-          zip="Multifunction_mod-$V.zip"
-          python3 - "$zip" <<'PY' > modinfo.json
-          import json, sys, zipfile
-          data = json.loads(zipfile.ZipFile(sys.argv[1]).read("manifest.json"))
-          json.dump({k: data.get(k, "") for k in ("name", "version_number", "website_url")},
-                    sys.stdout, ensure_ascii=False)
-          PY
           body=$(curl -sS -w '\n%{http_code}' -X POST "${DYSONTOOLS_URL%/}/File/AdminUploadFile" \
                    -H "X-Admin-Token: ${MY_DYSONWEB}" \
-                   -F "file=@$zip" -F 'type=Mod' -F 'modInfo=<modinfo.json' --max-time 300)
+                   -F "file=@${{ steps.pkg.outputs.zip }}" -F 'type=Mod' \
+                   -F 'modInfo=<modinfo.json' --max-time 300)
           code=${body##*$'\n'}
           text=${body%$'\n'*}
           echo "HTTP $code $text"
@@ -129,4 +148,3 @@ jobs:
             *文件已存在*) echo "::warning::服务端已有相同内容的文件，按已发布处理" ;;
             *) echo "已上传到 DysonTools 模组站" ;;
           esac
-
