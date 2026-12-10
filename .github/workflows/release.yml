@@ -1,12 +1,16 @@
-name: 构建并发布
+name: 发布
 
 # 触发方式：
-#   1. push 一个 v* 标签（例如 v4.0.9）→ 编译 + 打包 + 创建/更新同名 GitHub Release
-#   2. Actions 页面手动 Run workflow → 只编译 + 打包，产物作为 workflow artifact 下载（不碰 Release）
+#   1. push 一个 v* 标签（例如 v4.0.10）→ 编译 + 打包 + 上传 Thunderstore + 创建/更新 GitHub Release
+#   2. Actions 页面手动 Run workflow → 只编译 + 打包，产物作为 workflow artifact 下载（不上传 Thunderstore）
 #
-# 一次性准备：仓库 Settings → Actions → Runners 新增一台 Windows 自托管 runner，装在这台
-# 装有游戏和 Visual Studio 的机器上（构建需要游戏自带的 Assembly-CSharp.dll / UnityEngine.dll）。
-# 游戏不在默认路径时，在仓库 Variables 里设置 DSP_GAME_DIR。
+# 一次性准备：
+#   - 仓库 Settings → Actions → Runners 注册一台 Windows 自托管 runner（构建要读游戏自带的
+#     Assembly-CSharp.dll / UnityEngine.dll，GitHub 托管 runner 上没有），装在装了游戏和 VS 的机器上
+#   - 游戏不在默认路径时，仓库 Variables 里加 DSP_GAME_DIR
+#   - 仓库 Secrets 里加 THUNDERSTORE（thunderstore.io 的团队 API token）
+#
+# 版本号三处必须一致：Meta/ModInfo.cs 的 VERSION、Meta/manifest.json 的 version_number、标签 v<版本号>
 
 on:
   push:
@@ -22,13 +26,15 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build-and-release:
+  build:
     runs-on: [self-hosted, Windows]
-
+    outputs:
+      version: ${{ steps.version.outputs.version }}
     steps:
       - uses: actions/checkout@v4
 
       - name: 校验版本号一致性
+        id: version
         shell: powershell
         run: |
           $modInfo = Get-Content 'Multifunction_mod/Meta/ModInfo.cs' -Raw
@@ -43,6 +49,7 @@ jobs:
             throw "标签 $($env:GITHUB_REF_NAME) 与版本号 v$version 不一致"
           }
           "VERSION=$version" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
 
       - name: 查找 MSBuild
         shell: powershell
@@ -95,20 +102,48 @@ jobs:
             ''
             '### 安装'
             '将压缩包内容解压到 `BepInEx/plugins/Multifunction_mod/`（依赖 BepInEx 5.4.11）。'
+            ''
+            '### 下载'
+            "- Thunderstore: https://thunderstore.io/c/dyson-sphere-program/p/blacksnipebiu/Multfuntion_mod/"
           ) | Set-Content -Path 'release-notes.md' -Encoding utf8
 
       - name: 上传构建产物
-        if: github.ref_type != 'tag'
         uses: actions/upload-artifact@v4
         with:
-          name: Multifunction_mod-${{ env.VERSION }}
-          path: Multifunction_mod-${{ env.VERSION }}.zip
+          name: Multifunction_mod-${{ steps.version.outputs.version }}
+          path: Multifunction_mod-${{ steps.version.outputs.version }}.zip
 
       - name: 创建或更新 GitHub Release
         if: github.ref_type == 'tag'
         uses: softprops/action-gh-release@v2
         with:
-          name: ${{ env.VERSION }}
+          name: ${{ steps.version.outputs.version }}
           body_path: release-notes.md
-          files: Multifunction_mod-${{ env.VERSION }}.zip
+          files: Multifunction_mod-${{ steps.version.outputs.version }}.zip
           fail_on_unmatched_files: true
+
+  thunderstore:
+    # Docker action 只能跑在 Linux 上，所以单独一个 job，用 GitHub 托管的 ubuntu 上传
+    needs: build
+    if: github.ref_type == 'tag'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/download-artifact@v4
+        with:
+          name: Multifunction_mod-${{ needs.build.outputs.version }}
+          path: .
+
+      - name: 上传到 Thunderstore
+        uses: GreenTF/upload-thunderstore-package@v4.3
+        with:
+          namespace: blacksnipebiu
+          name: Multfuntion_mod
+          version: ${{ needs.build.outputs.version }}
+          community: dyson-sphere-program
+          repo: thunderstore.io
+          description: OP 面板：人物、建筑、星球、戴森球、战斗、机甲物流 一站式修改
+          website: https://github.com/blacksnipebiu/Multifunction_mod
+          token: ${{ secrets.THUNDERSTORE }}
+          file: Multifunction_mod-${{ needs.build.outputs.version }}.zip

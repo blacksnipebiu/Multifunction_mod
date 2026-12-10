@@ -76,10 +76,15 @@
 ### 发布
 
 - 版本号三处必须一致：`Meta/ModInfo.cs` 的 `VERSION`、`Meta/manifest.json` 的 `version_number`、`Meta/README.md` 的标题与更新日志
-- 推一个 `v<版本号>` 标签即可触发 `.github/workflows/release.yml`：校验版本号 → Release 编译 → 打包 `Multifunction_mod-<版本号>.zip`（`manifest.json` + `README.md` + `icon.png` + dll）→ 创建/更新同名 GitHub Release
+- 推一个 `v<版本号>` 标签即可触发 `.github/workflows/release.yml`：
+  1. 校验版本号（标签、ModInfo、manifest 必须一致）→ Release 编译 → 打包 `Multifunction_mod-<版本号>.zip`（`manifest.json` + `README.md` + `icon.png` + dll）
+  2. 上传 **Thunderstore**（`blacksnipebiu/Multfuntion_mod`，社区 `dyson-sphere-program`，token 取仓库 Secret `THUNDERSTORE`）
+  3. 创建/更新同名 GitHub Release
   - 例：`git tag v4.0.10 && git push origin v4.0.10`
-- 该工作流跑在**自托管 Windows runner** 上（构建依赖游戏 DLL，GitHub 托管 runner 上没有）：在仓库 `Settings → Actions → Runners` 注册本机 runner；游戏不在默认路径时设置仓库变量 `DSP_GAME_DIR`
-- 也可以在 Actions 页面手动 `Run workflow`，只编译打包、产物从 workflow artifact 下载，不动 Release
+- 前置条件（一次性）：
+  - 构建 job 跑在**自托管 Windows runner** 上（构建依赖游戏 DLL，GitHub 托管 runner 上没有）：仓库 `Settings → Actions → Runners` 注册本机 runner；游戏不在默认路径时设置仓库变量 `DSP_GAME_DIR`
+  - 上传 job 跑在 GitHub 托管 `ubuntu-latest`（Docker action 只能在 Linux 跑），需要仓库 Secret `THUNDERSTORE`（thunderstore.io 团队 API token）
+- 也可以在 Actions 页面手动 `Run workflow`，只编译打包、产物从 workflow artifact 下载，不上传 Thunderstore
 
 ## 本地化
 
